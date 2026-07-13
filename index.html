@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>挪车大作战 · 华容道停车场</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body{
+    font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    background:linear-gradient(160deg,#7ec8ff 0%,#5aa8f0 45%,#3d7fd6 100%);
+    display:flex; align-items:center; justify-content:center;
+    min-height:100vh; overflow:hidden; user-select:none;
+  }
+  #app{
+    width:100%; max-width:440px; height:100vh; max-height:920px;
+    display:flex; flex-direction:column;
+    background:linear-gradient(180deg,#8fd0ff,#6ab8f5);
+    box-shadow:0 10px 40px rgba(0,0,0,.35); position:relative; overflow:hidden;
+  }
+  /* top clouds deco */
+  #app::before{ content:""; position:absolute; top:-30px; left:-20px; width:140px; height:70px;
+    background:rgba(255,255,255,.5); border-radius:50%; filter:blur(8px); }
+  #app::after{ content:""; position:absolute; top:20px; right:-30px; width:110px; height:55px;
+    background:rgba(255,255,255,.45); border-radius:50%; filter:blur(6px); }
+
+  /* HUD */
+  .hud{
+    position:relative; z-index:2; padding:14px 16px 10px;
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+  }
+  .hud-left{ display:flex; flex-direction:column; gap:2px; }
+  .lv-tag{ font-size:11px; color:#fff; background:rgba(0,0,0,.25); padding:2px 8px; border-radius:10px; width:fit-content; font-weight:600; letter-spacing:.5px; }
+  .lv-name{ font-size:19px; font-weight:800; color:#fff; text-shadow:0 2px 4px rgba(0,0,0,.25); }
+  .hud-right{ text-align:right; }
+  .moves{ font-size:13px; color:#fff; opacity:.92; font-weight:600; }
+  .moves b{ font-size:22px; color:#ffe66d; }
+  .stars{ font-size:15px; letter-spacing:2px; margin-top:2px; }
+  .stars .s{ color:rgba(255,255,255,.4); }
+  .stars .s.on{ color:#ffe66d; text-shadow:0 0 6px rgba(255,230,109,.8); }
+
+  /* Board */
+  .board-wrap{ position:relative; z-index:2; flex:1; display:flex; align-items:center; justify-content:center; padding:8px 14px; min-height:0; }
+  .board-frame{
+    position:relative; width:100%; aspect-ratio:1/1; max-height:100%;
+    background:#3a4a5e; border-radius:18px; padding:12px;
+    box-shadow:inset 0 3px 8px rgba(0,0,0,.45), 0 6px 0 #2c3a4a;
+  }
+  canvas{ width:100%; height:100%; display:block; border-radius:10px; touch-action:none; cursor:grab; }
+  canvas:active{ cursor:grabbing; }
+  /* exit arrow marker drawn over board */
+  .exit-marker{
+    position:absolute; right:-2px; top:0; height:100%; width:14px; pointer-events:none;
+  }
+
+  /* controls */
+  .controls{ position:relative; z-index:2; padding:8px 14px 16px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .btn{
+    flex:1; min-width:0; border:none; cursor:pointer; padding:11px 6px; border-radius:14px;
+    font-size:13px; font-weight:700; color:#fff; font-family:inherit;
+    box-shadow:0 4px 0 rgba(0,0,0,.22); transition:transform .05s, box-shadow .05s; display:flex; flex-direction:column; align-items:center; gap:2px;
+  }
+  .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 rgba(0,0,0,.22); }
+  .btn .ic{ font-size:17px; line-height:1; }
+  .btn.reset{ background:linear-gradient(180deg,#ffb14e,#ff8a3a); }
+  .btn.hint{ background:linear-gradient(180deg,#9d8bff,#7a63ff); }
+  .btn.prev{ background:linear-gradient(180deg,#62d2a2,#3fb887); }
+  .btn.next{ background:linear-gradient(180deg,#62d2a2,#3fb887); }
+  .btn.mute{ background:linear-gradient(180deg,#7ec8ff,#4aa3e8); flex:0 0 54px; }
+
+  /* overlay */
+  .overlay{
+    position:absolute; inset:0; z-index:10; background:rgba(10,20,40,.72);
+    display:flex; align-items:center; justify-content:center; opacity:0; pointer-events:none;
+    transition:opacity .3s; backdrop-filter:blur(3px);
+  }
+  .overlay.show{ opacity:1; pointer-events:auto; }
+  .panel{
+    background:linear-gradient(180deg,#fff,#eef4ff); border-radius:22px; padding:26px 30px;
+    text-align:center; max-width:300px; box-shadow:0 12px 40px rgba(0,0,0,.4);
+    transform:scale(.85); transition:transform .35s cubic-bezier(.2,1.4,.4,1);
+  }
+  .overlay.show .panel{ transform:scale(1); }
+  .panel .big-star{ font-size:46px; letter-spacing:4px; margin-bottom:6px; }
+  .panel h2{ font-size:22px; color:#2c3a4a; margin-bottom:4px; }
+  .panel p{ font-size:14px; color:#5a6a7e; margin-bottom:16px; line-height:1.5; }
+  .panel .stat{ font-size:13px; color:#7a8a9e; margin-bottom:16px; }
+  .panel .stat b{ color:#ff5a5a; font-size:16px; }
+  .panel button{ background:linear-gradient(180deg,#62d2a2,#3fb887); color:#fff; border:none; padding:11px 22px;
+    border-radius:14px; font-size:15px; font-weight:700; cursor:pointer; box-shadow:0 4px 0 #2c8a60; font-family:inherit; }
+  .panel button:active{ transform:translateY(3px); box-shadow:0 1px 0 #2c8a60; }
+  .panel button + button{ margin-left:8px; background:linear-gradient(180deg,#9d8bff,#7a63ff); box-shadow:0 4px 0 #5a47d0; }
+
+  /* toast */
+  .toast{
+    position:absolute; left:50%; top:38%; transform:translate(-50%,-50%) scale(.8); z-index:9;
+    background:rgba(0,0,0,.78); color:#fff; padding:9px 18px; border-radius:14px; font-size:13px; font-weight:600;
+    opacity:0; pointer-events:none; transition:opacity .25s, transform .25s;
+  }
+  .toast.show{ opacity:1; transform:translate(-50%,-50%) scale(1); }
+
+  /* start overlay */
+  .start-card{ text-align:center; color:#fff; }
+  .start-card .logo{ font-size:34px; font-weight:900; text-shadow:0 3px 0 rgba(0,0,0,.3); margin-bottom:6px; }
+  .start-card .sub{ font-size:14px; opacity:.9; margin-bottom:22px; }
+  .start-card button{ background:#ffe66d; color:#2c3a4a; border:none; padding:13px 30px; border-radius:16px; font-size:16px; font-weight:800; cursor:pointer; box-shadow:0 5px 0 #c9a820; font-family:inherit; }
+  .start-card button:active{ transform:translateY(4px); box-shadow:0 1px 0 #c9a820; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="hud">
+    <div class="hud-left">
+      <div class="lv-tag" id="lvTag">关卡 1 / 6</div>
+      <div class="lv-name" id="lvName">起步停车</div>
+    </div>
+    <div class="hud-right">
+      <div class="moves">步数 <b id="moveCount">0</b></div>
+      <div class="stars" id="stars"><span class="s">★</span><span class="s">★</span><span class="s">★</span></div>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div class="board-frame">
+      <canvas id="cv"></canvas>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn prev" id="btnPrev"><span class="ic">◀</span>上一关</button>
+    <button class="btn reset" id="btnReset"><span class="ic">↻</span>重置</button>
+    <button class="btn hint" id="btnHint"><span class="ic">💡</span>提示</button>
+    <button class="btn next" id="btnNext">下一关<span class="ic">▶</span></button>
+    <button class="btn mute" id="btnMute"><span class="ic" id="muteIc">🔊</span></button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="start-card">
+      <div class="logo">🚗 挪车大作战</div>
+      <div class="sub">滑动车辆 · 腾出通道 · 把红车开出右侧出口</div>
+      <button id="btnStart">开始游戏</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="winOverlay">
+    <div class="panel">
+      <div class="big-star" id="winStars">⭐⭐⭐</div>
+      <h2 id="winTitle">通关成功！</h2>
+      <p id="winMsg">红车顺利开出停车场</p>
+      <div class="stat">用时 <b id="winMoves">0</b> 步 · 最优 <b id="winBest">0</b> 步</div>
+      <button id="btnRetry">再玩一次</button><button id="btnNextLv">下一关 ▶</button>
+    </div>
+  </div>
+</div>
+<script>
+/* ====== 挪车大作战 · 完整游戏代码 ====== */
+/* ---- Audio Engine (procedural Web Audio) ---- */
+const Audio = (() => {
+  let ctx=null, master=null, sfxGain=null, musicGain=null, noiseBuf=null;
+  let bgmTimer=null, step=0, nextNoteTime=0, bgmOn=false;
+  let muted=false;
+  function init(){
+    if(ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
+    sfxGain = ctx.createGain(); sfxGain.gain.value = 0.85; sfxGain.connect(master);
+    musicGain = ctx.createGain(); musicGain.gain.value = 0.32; musicGain.connect(master);
+    // 1s white noise buffer
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1;
+  }
+  function resume(){ if(ctx && ctx.state==='suspended') ctx.resume(); }
+  function midiToFreq(m){ return 440 * Math.pow(2,(m-69)/12); }
+  function tone(freq,t,dur,type,peak,dest,freqEnd){
+    if(!ctx) return;
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.type=type||'square'; o.frequency.setValueAtTime(freq,t);
+    if(freqEnd) o.frequency.exponentialRampToValueAtTime(Math.max(1,freqEnd), t+dur);
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(peak, t+0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(dest||sfxGain); o.start(t); o.stop(t+dur+0.02);
+  }
+  function noise(t,dur,peak,filtType,f0,f1,q,dest){
+    if(!ctx) return;
+    const s=ctx.createBufferSource(); s.buffer=noiseBuf;
+    const f=ctx.createBiquadFilter(); f.type=filtType||'lowpass';
+    f.frequency.setValueAtTime(f0,t); if(f1) f.frequency.exponentialRampToValueAtTime(Math.max(1,f1),t+dur);
+    f.Q.value=q||1;
+    const g=ctx.createGain(); g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(peak,t+0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    s.connect(f); f.connect(g); g.connect(dest||sfxGain); s.start(t); s.stop(t+dur+0.02);
+  }
+  // SFX: slide "唰" - filtered noise whoosh
+  function sfxSlide(){
+    if(!ctx||muted) return; const t=ctx.currentTime;
+    noise(t,0.16,0.5,'bandpass',1800,600,1.2,sfxGain);
+    tone(420,t,0.14,'sine',0.18,sfxGain,260);
+  }
+  // SFX: blocked "嘟" - low square beep
+  function sfxBlocked(){
+    if(!ctx||muted) return; const t=ctx.currentTime;
+    tone(160,t,0.18,'square',0.4,sfxGain,120);
+    tone(150,t+0.02,0.16,'square',0.3,sfxGain);
+  }
+  // SFX: win "叮咚" cheerful - ascending arpeggio
+  function sfxWin(){
+    if(!ctx||muted) return; const t=ctx.currentTime;
+    const notes=[72,76,79,84,88];
+    notes.forEach((n,i)=>{ const tt=t+i*0.11; tone(midiToFreq(n),tt,0.32,'triangle',0.5,sfxGain); tone(midiToFreq(n+12),tt,0.3,'sine',0.18,sfxGain); });
+    tone(midiToFreq(84),t+0.55,0.5,'triangle',0.4,sfxGain);
+    noise(t,0.2,0.15,'highpass',5000,5000,1,sfxGain);
+  }
+  // SFX: hint - gentle sparkle
+  function sfxHint(){
+    if(!ctx||muted) return; const t=ctx.currentTime;
+    tone(midiToFreq(88),t,0.18,'sine',0.3,sfxGain);
+    tone(midiToFreq(92),t+0.08,0.22,'sine',0.28,sfxGain);
+  }
+  // ---- BGM: light cheerful loop (C major, moderate) ----
+  // melody (midi), bass, per-step hat. 0 = rest.
+  const MELODY = [
+    [72,1],[76,0.5],[79,0.5],[76,1],[74,1],[72,1],[0,1],
+    [72,1],[76,0.5],[79,0.5],[81,1],[79,1],[76,1],[0,1],
+    [74,0.5],[76,0.5],[77,1],[74,1],[72,1],[71,1],[0,1],
+    [72,0.5],[74,0.5],[76,1],[79,1],[76,1],[72,1],[0,1]
+  ];
+  const BASS = [
+    [48,2],[55,2],[48,2],[55,2],
+    [48,2],[57,2],[53,2],[55,2],
+    [50,2],[57,2],[48,2],[55,2],
+    [48,2],[52,2],[55,2],[55,2]
+  ];
+  function scheduler(){
+    if(!bgmOn) return;
+    const bpm=104, beat=60/bpm;
+    while(nextNoteTime < ctx.currentTime + 0.12){
+      const [m,beats]=MELODY[step%MELODY.length];
+      const dur=beats*beat;
+      if(m>0){ tone(midiToFreq(m),nextNoteTime,dur*0.92,'triangle',0.5,musicGain); }
+      // bass every 2 melody steps
+      if(step%2===0){ const [mb,_]=BASS[(step/2)%BASS.length]; if(mb>0) tone(midiToFreq(mb),nextNoteTime,dur*1.9,'sine',0.4,musicGain); }
+      // soft hat
+      noise(nextNoteTime,0.02,0.05,'highpass',7000,7000,1,musicGain);
+      nextNoteTime += dur; step++;
+    }
+    bgmTimer=setTimeout(scheduler,25);
+  }
+  function startBgm(){ if(!ctx||muted) return; if(bgmOn) return; bgmOn=true; nextNoteTime=ctx.currentTime+0.08; step=0; scheduler(); }
+  function stopBgm(){ bgmOn=false; if(bgmTimer) clearTimeout(bgmTimer); }
+  function setMute(m){ muted=m; if(m){ stopBgm(); if(master) master.gain.value=0; } else { if(master) master.gain.value=0.9; if(ctx) startBgm(); } }
+  function isMuted(){ return muted; }
+  return { init, resume, sfxSlide, sfxBlocked, sfxWin, sfxHint, startBgm, stopBgm, setMute, isMuted };
+})();
+/* ---- Level Data ---- */
+// car: {id, r, c, len, o:'h'|'v', color, hero?}. Hero red car always horizontal len2, exits right at its row.
+const COLORS = {
+  hero:'#ff4d4d', blue:'#4d9bff', green:'#42c878', yellow:'#ffc83d',
+  purple:'#9b6bff', orange:'#ff8a3a', cyan:'#3dd6c8', pink:'#ff6bb5'
+};
+// helper to build a level
+function L(name, cars){
+  // cars given as compact [id,r,c,len,o,colorKey]
+  return { name, cars: cars.map(c=>({id:c[0],r:c[1],c:c[2],len:c[3],o:c[4],color:COLORS[c[5]]||(c[5]||'#888'), hero:c[0]==='hero'})) };
+}
+const LEVELS = [
+  L("起步停车", [   // 最优 2 步
+    ['hero',2,0,2,'h','hero'],
+    ['a',2,3,2,'v','blue'],
+  ]),
+  L("左右逢源", [   // 最优 3 步
+    ['hero',2,0,2,'h','hero'],
+    ['a',2,3,2,'v','blue'],
+    ['b',2,5,2,'v','green'],
+  ]),
+  L("横梁挡道", [   // 最优 4 步：a 上下皆锁，需先挪开横梁 lock
+    ['hero',2,0,2,'h','hero'],
+    ['a',2,3,2,'v','blue'],
+    ['b',2,5,2,'v','green'],
+    ['lock',0,2,2,'h','purple'],
+    ['l',4,3,2,'v','orange'],
+  ]),
+  L("三车拦路", [   // 最优 5 步：a 锁死 + b/d 自由下逃
+    ['hero',2,0,2,'h','hero'],
+    ['a',2,3,2,'v','blue'],
+    ['b',2,5,2,'v','green'],
+    ['d',2,4,2,'v','yellow'],
+    ['lock',0,2,2,'h','purple'],
+    ['l',4,3,2,'v','orange'],
+  ]),
+  L("迂回突围", [   // 最优 6 步：lock 左右皆堵，需先挪 v1（二级链）
+    ['hero',2,0,2,'h','hero'],
+    ['a',2,3,2,'v','blue'],
+    ['d',2,4,2,'v','yellow'],
+    ['e',2,2,2,'v','cyan'],
+    ['lock',0,2,2,'h','purple'],
+    ['g',0,0,2,'h','cyan'],
+    ['v1',0,5,2,'v','green'],
+    ['l',4,3,2,'v','orange'],
+  ]),
+  L("终极拥堵", [   // 最优 7 步：a 走二级链(vy→ab→a)，e 走一级链(ae)
+    ['hero',2,0,2,'h','hero'],
+    ['e',2,2,2,'v','cyan'],
+    ['a',2,3,2,'v','blue'],
+    ['d',2,4,2,'v','yellow'],
+    ['ae',0,1,2,'h','purple'],
+    ['ab',0,3,2,'h','orange'],
+    ['l2',4,2,2,'v','pink'],
+    ['l',4,3,2,'v','orange'],
+    ['vy',0,5,2,'v','green'],
+  ]),
+];
+
+/* ---- Solver: BFS, one move = sliding one car any distance ---- */
+const N = 6; // grid 6x6
+function carCells(car){
+  const cells=[]; for(let i=0;i<car.len;i++){
+    cells.push(car.o==='h' ? [car.r,car.c+i] : [car.r+i,car.c]);
+  } return cells;
+}
+function isWin(cars){
+  const hero = cars.find(x=>x.hero);
+  // hero wins when it can reach the right edge: rightmost cell at col N-1
+  return hero.c + hero.len - 1 >= N - 1;
+}
+function cloneCars(cars){ return cars.map(c=>({...c})); }
+function stateKey(cars){ return cars.map(c=>c.id+':'+c.r+','+c.c).sort().join('|'); }
+// slide car at idx by `steps` in dir (-1/+1); returns new cars array or null if blocked
+function slideCar(cars, idx, dir, steps){
+  const car=cars[idx];
+  const nc = car.o==='h'? car.c+dir*steps : car.c;
+  const nr = car.o==='h'? car.r : car.r+dir*steps;
+  const newCells=[]; for(let i=0;i<car.len;i++) newCells.push(car.o==='h'?[nr,nc+i]:[nr+i,nc]);
+  for(const [r,c] of newCells){ if(r<0||r>=N||c<0||c>=N) return null; }
+  const oldSet=new Set(carCells(car).map(p=>p[0]+','+p[1]));
+  for(const [r,c] of newCells){
+    if(oldSet.has(r+','+c)) continue;
+    for(const c2 of cars){ if(c2.id===car.id) continue;
+      for(const [rr,cc] of carCells(c2)){ if(rr===r&&cc===c) return null; } }
+  }
+  const ns=cloneCars(cars); ns[idx].r=nr; ns[idx].c=nc; return ns;
+}
+function neighborStates(cars){
+  const out=[];
+  for(let i=0;i<cars.length;i++){
+    for(const dir of [-1,1]){
+      for(let s=1;s<=N;s++){
+        const ns=slideCar(cars,i,dir,s);
+        if(!ns) break;
+        out.push({st:ns, mv:{id:cars[i].id, dir, steps:s}});
+      }
+    }
+  }
+  return out;
+}
+// returns {moves, path} or null if unsolvable. path = [{id,dir,steps},...]
+function solve(cars){
+  const start = cloneCars(cars);
+  if(isWin(start)) return {moves:0, path:[]};
+  const queue=[{st:start, path:[]}];
+  const seen=new Set([stateKey(start)]);
+  let head=0, depth=0, guard=0;
+  while(head<queue.length){
+    guard++; if(guard>3000000) return null;
+    depth++;
+    const levelLen = queue.length - head;
+    for(let i=0;i<levelLen;i++){
+      const {st,path}=queue[head++];
+      for(const {st:ns, mv} of neighborStates(st)){
+        const key=stateKey(ns);
+        if(seen.has(key)) continue;
+        seen.add(key);
+        const npath=path.concat([mv]);
+        if(isWin(ns)) return {moves:npath.length, path:npath};
+        queue.push({st:ns, path:npath});
+      }
+    }
+  }
+  return null;
+}
+/* ---- Game ---- */
+(function(){
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const $ = id => document.getElementById(id);
+  const elLvTag=$('lvTag'), elLvName=$('lvName'), elMoves=$('moveCount'),
+        elStars=$('stars'), elToast=$('toast'), elWin=$('winOverlay'),
+        elWinStars=$('winStars'), elWinTitle=$('winTitle'), elWinMsg=$('winMsg'),
+        elWinMoves=$('winMoves'), elWinBest=$('winBest'),
+        elStart=$('startOverlay'), elMuteIc=$('muteIc');
+
+  const HERO_ROW = 2; // hero always in row 2, exits right
+  let levelIdx=0, cars=[], initialCars=[], moveCount=0, won=false;
+  let optimal=0, hintMove=null, hintFlash=0;
+  const optCache={}; // levelIdx -> optimal moves
+  let drag=null;       // {idx, o, minS, maxS, startX, startY, off}
+  let exitAnim=null;   // {t0, dur}
+  let cell=0, bx=0, by=0, bw=0; // board px metrics (logical)
+  let dpr=1;
+  let lastTime=0;
+
+  // ---------- color utils ----------
+  function shade(hex,p){
+    const n=parseInt(hex.slice(1),16); let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+    if(p>0){r=r+(255-r)*p;g=g+(255-g)*p;b=b+(255-b)*p;} else {r=r*(1+p);g=g*(1+p);b=b*(1+p);}
+    return 'rgb('+(r|0)+','+(g|0)+','+(b|0)+')';
+  }
+
+  // ---------- layout ----------
+  function resize(){
+    const rect = cv.getBoundingClientRect();
+    dpr = Math.max(1, Math.min(2, window.devicePixelRatio||1));
+    const size = Math.min(rect.width, rect.height);
+    cv.width = size*dpr; cv.height = size*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    bw = size; bx = 0; by = 0;
+    cell = bw / N;
+    draw();
+  }
+  window.addEventListener('resize', resize);
+
+  // ---------- car geometry ----------
+  function carRect(car, off){
+    off = off||0;
+    const m = cell*0.08; // margin
+    if(car.o==='h'){
+      const x = bx + (car.c+off)*cell + m;
+      const y = by + car.r*cell + m;
+      const w = car.len*cell - m*2;
+      const h = cell - m*2;
+      return {x,y,w,h};
+    } else {
+      const x = bx + car.c*cell + m;
+      const y = by + (car.r+off)*cell + m;
+      const w = cell - m*2;
+      const h = car.len*cell - m*2;
+      return {x,y,w,h};
+    }
+  }
+  function pointToCell(px,py){
+    const c = Math.floor((px-bx)/cell);
+    const r = Math.floor((py-by)/cell);
+    if(r<0||r>=N||c<0||c>=N) return null;
+    return [r,c];
+  }
+  function hitCar(px,py){
+    for(let i=0;i<cars.length;i++){
+      const car=cars[i];
+      for(const [r,c] of carCells(car)){
+        const x=bx+c*cell, y=by+r*cell;
+        if(px>=x&&px<x+cell&&py>=y&&py<y+cell) return i;
+      }
+    }
+    return -1;
+  }
+
+  // ---------- probe max slide ----------
+  function maxSteps(idx, dir){
+    let s=0; for(let k=1;k<=N;k++){ if(slideCar(cars,idx,dir,k)) s=k; else break; } return s;
+  }
+
+  // ---------- render ----------
+  function rrect(x,y,w,h,r){
+    r=Math.min(r,w/2,h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+  }
+  function drawLot(){
+    // asphalt
+    ctx.fillStyle='#5d6b7e'; ctx.fillRect(bx,by,bw,bw);
+    // subtle texture lines
+    ctx.strokeStyle='rgba(255,255,255,.04)'; ctx.lineWidth=1;
+    for(let i=1;i<N;i++){
+      ctx.beginPath(); ctx.moveTo(bx+i*cell,by); ctx.lineTo(bx+i*cell,by+bw); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx,by+i*cell); ctx.lineTo(bx+bw,by+i*cell); ctx.stroke();
+    }
+    // parking spot dashes
+    ctx.strokeStyle='rgba(255,220,120,.35)'; ctx.lineWidth=2; ctx.setLineDash([6,6]);
+    for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+      ctx.strokeRect(bx+c*cell+2, by+r*cell+2, cell-4, cell-4);
+    }
+    ctx.setLineDash([]);
+    // outer wall (except exit)
+    ctx.strokeStyle='#2c3a4a'; ctx.lineWidth=6;
+    const ex = by+HERO_ROW*cell, eh = cell;
+    ctx.beginPath();
+    ctx.moveTo(bx,by); ctx.lineTo(bx+bw,by); // top
+    ctx.lineTo(bx+bw,ex); // right top to exit
+    ctx.moveTo(bx+bw,ex+eh); ctx.lineTo(bx+bw,by+bw); // right bottom from exit
+    ctx.lineTo(bx,by+bw); ctx.lineTo(bx,by); // bottom + left
+    ctx.stroke();
+    // exit arrow
+    ctx.fillStyle='#ffe66d';
+    ctx.beginPath();
+    ctx.moveTo(bx+bw+2, ex+eh/2);
+    ctx.lineTo(bx+bw-10, ex+4); ctx.lineTo(bx+bw-10, ex+eh-4);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle='#ffe66d'; ctx.font='bold 10px sans-serif'; ctx.textAlign='center';
+    ctx.fillText('出', bx+bw+0, ex-6);
+  }
+  function drawCar(car, off, state){
+    const r = carRect(car, off);
+    const base = car.color;
+    const isHero = car.hero;
+    // shadow
+    ctx.fillStyle='rgba(0,0,0,.22)';
+    rrect(r.x+3, r.y+5, r.w, r.h, 10); ctx.fill();
+    // body
+    const grad = ctx.createLinearGradient(r.x, r.y, r.x, r.y+r.h);
+    grad.addColorStop(0, shade(base,0.22)); grad.addColorStop(0.5, base); grad.addColorStop(1, shade(base,-0.18));
+    ctx.fillStyle=grad; rrect(r.x, r.y, r.w, r.h, 10); ctx.fill();
+    // selected/hint glow
+    if(state==='sel'){ ctx.strokeStyle='#fff'; ctx.lineWidth=3; rrect(r.x-1,r.y-1,r.w+2,r.h+2,11); ctx.stroke(); }
+    if(state==='hint'){ const a=0.5+0.5*Math.sin(hintFlash*0.15); ctx.strokeStyle='rgba(255,230,109,'+a+')'; ctx.lineWidth=4; rrect(r.x-2,r.y-2,r.w+4,r.h+4,12); ctx.stroke(); }
+    // cabin / windshield
+    ctx.fillStyle=shade(base,-0.12);
+    const cx=r.x+r.w*0.22, cy=r.y+r.h*0.22, cw=r.w*0.56, ch=r.h*0.56;
+    rrect(cx,cy,cw,ch,6); ctx.fill();
+    // windows (lighter glass)
+    ctx.fillStyle='rgba(180,225,255,.85)';
+    if(car.o==='h'){
+      rrect(r.x+r.w*0.30, r.y+r.h*0.20, r.w*0.18, r.h*0.60, 3); ctx.fill();
+      rrect(r.x+r.w*0.54, r.y+r.h*0.20, r.w*0.18, r.h*0.60, 3); ctx.fill();
+    } else {
+      rrect(r.x+r.w*0.20, r.y+r.h*0.30, r.w*0.60, r.h*0.18, 3); ctx.fill();
+      rrect(r.x+r.w*0.20, r.y+r.h*0.54, r.w*0.60, r.h*0.18, 3); ctx.fill();
+    }
+    // wheels
+    ctx.fillStyle='#222';
+    const ww=Math.max(5,cell*0.10), wh=cell*0.16;
+    if(car.o==='h'){
+      rrect(r.x+r.w*0.12-ww, r.y-2, ww*2, wh, 3); ctx.fill();
+      rrect(r.x+r.w*0.12-ww, r.y+r.h-wh+2, ww*2, wh, 3); ctx.fill();
+      rrect(r.x+r.w*0.82-ww, r.y-2, ww*2, wh, 3); ctx.fill();
+      rrect(r.x+r.w*0.82-ww, r.y+r.h-wh+2, ww*2, wh, 3); ctx.fill();
+    } else {
+      rrect(r.x-2, r.y+r.h*0.12-wh, wh, ww*2, 3); ctx.fill();
+      rrect(r.x+r.w-wh+2, r.y+r.h*0.12-wh, wh, ww*2, 3); ctx.fill();
+      rrect(r.x-2, r.y+r.h*0.82-ww, wh, ww*2, 3); ctx.fill();
+      rrect(r.x+r.w-wh+2, r.y+r.h*0.82-ww, wh, ww*2, 3); ctx.fill();
+    }
+    // headlights (front = +1 side)
+    ctx.fillStyle='rgba(255,245,180,.95)';
+    if(car.o==='h'){
+      rrect(r.x+r.w-5, r.y+r.h*0.18, 4, r.h*0.20, 2); ctx.fill();
+      rrect(r.x+r.w-5, r.y+r.h*0.62, 4, r.h*0.20, 2); ctx.fill();
+    } else {
+      rrect(r.x+r.w*0.18, r.y+r.h-5, r.w*0.20, 4, 2); ctx.fill();
+      rrect(r.x+r.w*0.62, r.y+r.h-5, r.w*0.20, 4, 2); ctx.fill();
+    }
+    // hero badge
+    if(isHero){
+      ctx.fillStyle='#ffe66d'; ctx.font='bold '+Math.floor(cell*0.32)+'px sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('★', r.x+r.w/2, r.y+r.h/2+1);
+    }
+  }
+  function draw(){
+    ctx.clearRect(0,0,bw,bw);
+    drawLot();
+    for(let i=0;i<cars.length;i++){
+      if(exitAnim && cars[i].hero) continue; // hero drawn by exit anim
+      let off=0, st=null;
+      if(drag && drag.idx===i){ off=drag.off; st='sel'; }
+      if(hintMove && hintMove.id===cars[i].id){ st='hint'; }
+      drawCar(cars[i], off, st);
+    }
+    // hint direction arrow
+    if(hintMove){
+      const car = cars.find(c=>c.id===hintMove.id);
+      if(car){
+        const r = carRect(car);
+        ctx.fillStyle='#ffe66d'; ctx.font='bold 18px sans-serif'; ctx.textAlign='center';
+        const cx = car.o==='h' ? (hintMove.dir>0? r.x+r.w+12 : r.x-12) : r.x+r.w/2;
+        const cy = car.o==='h' ? r.y+r.h/2 : (hintMove.dir>0? r.y+r.h+12 : r.y-12);
+        ctx.fillText(hintMove.dir>0?'▶':'◀', cx, cy+6);
+      }
+    }
+    // exit animation: hero sliding off right
+    if(exitAnim){
+      const p = Math.min(1,(performance.now()-exitAnim.t0)/exitAnim.dur);
+      const hero = cars.find(c=>c.hero);
+      ctx.save(); ctx.globalAlpha = 1-p*0.6;
+      drawCar(hero, p*2.4, null);
+      ctx.restore();
+    }
+  }
+
+  // ---------- loop (for hint flash + exit anim) ----------
+  function loop(t){
+    const dt = t-lastTime; lastTime=t;
+    if(hintMove) hintFlash++;
+    if(exitAnim){
+      if(t-exitAnim.t0>exitAnim.dur){ exitAnim=null; showWin(); }
+    }
+    if(hintMove||exitAnim) draw();
+    requestAnimationFrame(loop);
+  }
+
+  // ---------- level mgmt ----------
+  function loadLevel(i){
+    levelIdx = (i+LEVELS.length)%LEVELS.length;
+    const lv = LEVELS[levelIdx];
+    cars = lv.cars.map(c=>({...c}));
+    initialCars = lv.cars.map(c=>({...c}));
+    moveCount=0; won=false; hintMove=null; exitAnim=null;
+    elLvTag.textContent = '关卡 '+(levelIdx+1)+' / '+LEVELS.length;
+    elLvName.textContent = lv.name;
+    // compute optimal (cached per level)
+    if(optCache[levelIdx]===undefined){
+      const res = solve(cars);
+      optCache[levelIdx] = res? res.moves : 0;
+    }
+    optimal = optCache[levelIdx];
+    updateHUD();
+    draw();
+  }
+  function resetLevel(){ loadLevel(levelIdx); }
+  function updateHUD(){
+    elMoves.textContent = moveCount;
+    // live stars preview
+    let s=1;
+    if(moveCount<=optimal) s=3; else if(moveCount<=optimal+2) s=2; else s=1;
+    const spans = elStars.children;
+    for(let i=0;i<3;i++) spans[i].className = 's'+(i<s?' on':'');
+  }
+
+  // ---------- move ----------
+  function commitMove(idx, dir, steps){
+    if(won) return false;
+    const ns = slideCar(cars, idx, dir, steps);
+    if(!ns){ return false; }
+    cars = ns;
+    moveCount++;
+    hintMove=null;
+    Audio.sfxSlide();
+    updateHUD();
+    // win check
+    const hero = cars.find(c=>c.hero);
+    if(hero.c + hero.len - 1 >= N-1){
+      won=true;
+      exitAnim = {t0:performance.now(), dur:420};
+    } else {
+      draw();
+    }
+    return true;
+  }
+
+  // ---------- win overlay ----------
+  function showWin(){
+    Audio.sfxWin();
+    let stars=1;
+    if(moveCount<=optimal) stars=3; else if(moveCount<=optimal+2) stars=2;
+    elWinStars.textContent = '⭐'.repeat(stars)+'☆'.repeat(3-stars);
+    elWinMoves.textContent = moveCount;
+    elWinBest.textContent = optimal;
+    elWinTitle.textContent = stars===3?'完美通关！':(stars===2?'通关成功！':'惊险通关！');
+    elWinMsg.textContent = stars===3?'你用最少步数完成，老司机！':(stars===2?'红车顺利开出停车场':'虽然多绕了几步，总算出来了');
+    elWin.classList.add('show');
+  }
+
+  // ---------- hint ----------
+  function doHint(){
+    if(won) return;
+    const res = solve(cars);
+    if(!res||!res.path.length){ toast('无解或已通关'); return; }
+    hintMove = res.path[0];
+    Audio.sfxHint();
+    draw();
+  }
+  function toast(msg){
+    elToast.textContent=msg; elToast.classList.add('show');
+    clearTimeout(toast._t); toast._t=setTimeout(()=>elToast.classList.remove('show'),1400);
+  }
+
+  // ---------- input ----------
+  function evtPos(e){
+    const r=cv.getBoundingClientRect();
+    const p=e.touches?e.touches[0]:e;
+    return {x:(p.clientX-r.left), y:(p.clientY-r.top)};
+  }
+  function onDown(e){
+    if(won||exitAnim) return;
+    e.preventDefault();
+    const {x,y}=evtPos(e);
+    const idx = hitCar(x,y);
+    if(idx<0) return;
+    const car=cars[idx];
+    const minS = -maxSteps(idx,-1);
+    const maxS = maxSteps(idx,1);
+    drag = {idx, o:car.o, minS, maxS, startX:x, startY:y, off:0};
+    hintMove=null;
+    draw();
+  }
+  function onMove(e){
+    if(!drag) return;
+    e.preventDefault();
+    const {x,y}=evtPos(e);
+    let delta, axis;
+    if(drag.o==='h'){ delta = x-drag.startX; }
+    else { delta = y-drag.startY; }
+    let off = delta/cell;
+    if(off<drag.minS) off=drag.minS;
+    if(off>drag.maxS) off=drag.maxS;
+    drag.off = off;
+    draw();
+  }
+  function onUp(e){
+    if(!drag) return;
+    const steps = Math.round(drag.off);
+    const idx = drag.idx;
+    const minS=drag.minS, maxS=drag.maxS;
+    drag=null;
+    if(steps===0){
+      // tapped or no move; if user tried dragging beyond limit, give blocked feedback
+      draw();
+      return;
+    }
+    const dir = steps>0?1:-1;
+    const s = Math.abs(steps);
+    const ok = commitMove(idx, dir, s);
+    if(!ok){
+      Audio.sfxBlocked();
+      draw();
+    }
+  }
+  cv.addEventListener('pointerdown', onDown);
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+
+  // ---------- buttons ----------
+  $('btnReset').onclick = ()=>{ resetLevel(); };
+  $('btnHint').onclick = ()=>{ doHint(); };
+  $('btnPrev').onclick = ()=>{ loadLevel(levelIdx-1); };
+  $('btnNext').onclick = ()=>{ loadLevel(levelIdx+1); };
+  $('btnRetry').onclick = ()=>{ elWin.classList.remove('show'); resetLevel(); };
+  $('btnNextLv').onclick = ()=>{ elWin.classList.remove('show'); loadLevel(levelIdx+1); };
+  $('btnMute').onclick = ()=>{ const m=!Audio.isMuted(); Audio.setMute(m); elMuteIc.textContent=m?'🔇':'🔊'; };
+  $('btnStart').onclick = ()=>{
+    Audio.init(); Audio.resume(); Audio.startBgm();
+    elStart.classList.remove('show');
+  };
+
+  // ---------- boot ----------
+  elStart.classList.add('show');
+  loadLevel(0);
+  resize();
+  requestAnimationFrame(loop);
+})();
+
+</script>
+</body>
+</html>
